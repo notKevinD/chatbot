@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RAG Admin Panel</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #0f1117;
+  --surface:  #1a1d27;
+  --surface2: #22263a;
+  --border:   #2e3347;
+  --accent:   #7c6bff;
+  --accent2:  #a58bff;
+  --green:    #39e07a;
+  --red:      #ff5f6d;
+  --amber:    #ffb347;
+  --text:     #eaeaff;
+  --text2:    #9090b8;
+  --text3:    #55556e;
+  --font:     'Segoe UI', system-ui, sans-serif;
+  --mono:     'Consolas', monospace;
+}
+
+body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* ── LAYOUT ── */
+.layout { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 220px; flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  padding: 24px 0;
+}
+
+.brand {
+  padding: 0 20px 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.brand-title { font-size: 16px; font-weight: 700; color: var(--accent2); }
+.brand-sub   { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+.nav-item {
+  padding: 10px 20px;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer; border-left: 3px solid transparent;
+  color: var(--text2); transition: all .15s;
+  display: flex; align-items: center; gap: 8px;
+}
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active { border-left-color: var(--accent); color: var(--accent2); background: var(--surface2); }
+
+.content { flex: 1; padding: 28px 32px; overflow-y: auto; }
+
+/* ── STATS ── */
+.stats { display: flex; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+.stat-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 16px 20px; flex: 1; min-width: 140px;
+}
+.stat-val { font-size: 28px; font-weight: 800; color: var(--accent2); }
+.stat-label { font-size: 12px; color: var(--text3); margin-top: 4px; }
+
+/* ── TOOLBAR ── */
+.toolbar {
+  display: flex; gap: 10px; align-items: center;
+  margin-bottom: 18px; flex-wrap: wrap;
+}
+.toolbar-title { font-size: 18px; font-weight: 700; flex: 1; }
+
+.btn {
+  padding: 9px 16px; border-radius: 8px; border: none;
+  font-family: var(--font); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 6px;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent2); }
+.btn-danger  { background: rgba(255,95,109,.15); color: var(--red); border: 1px solid var(--red); }
+.btn-danger:hover { background: var(--red); color: #fff; }
+.btn-ghost   { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+.btn-ghost:hover { color: var(--text); border-color: var(--border); background: var(--border); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ── SEARCH ── */
+.search-box {
+  padding: 9px 12px; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-family: var(--font); font-size: 13px;
+  outline: none; width: 240px; transition: border-color .2s;
+}
+.search-box:focus { border-color: var(--accent); }
+.search-box::placeholder { color: var(--text3); }
+
+/* ── TABLE ── */
+.table-wrap {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; overflow: hidden;
+}
+table { width: 100%; border-collapse: collapse; }
+th {
+  padding: 12px 16px; text-align: left;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .8px; color: var(--text3);
+  background: var(--surface2); border-bottom: 1px solid var(--border);
+}
+td {
+  padding: 12px 16px; font-size: 13px;
+  border-bottom: 1px solid var(--border); vertical-align: top;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--surface2); }
+
+.td-content {
+  max-width: 420px; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--text2); line-height: 1.5;
+}
+.td-meta { font-size: 11px; color: var(--text3); font-family: var(--mono); }
+.td-source {
+  font-size: 11px; color: var(--accent2);
+  background: rgba(124,107,255,.1); padding: 2px 8px;
+  border-radius: 4px; display: inline-block; white-space: nowrap;
+}
+
+.badge {
+  display: inline-flex; align-items: center;
+  padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;
+}
+.badge-green { background: rgba(57,224,122,.1); color: var(--green); }
+.badge-amber { background: rgba(255,179,71,.1); color: var(--amber); }
+
+/* ── PAGINATION ── */
+.pagination {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 16px; justify-content: flex-end;
+}
+.page-info { font-size: 12px; color: var(--text3); margin-right: 8px; }
+.page-btn {
+  width: 32px; height: 32px; border-radius: 6px;
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text2); cursor: pointer; font-size: 13px;
+  display: grid; place-items: center; transition: all .15s;
+}
+.page-btn:hover { border-color: var(--accent); color: var(--accent2); }
+.page-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.page-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+/* ── MODAL ── */
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(10,10,15,.8); backdrop-filter: blur(4px);
+  display: none; align-items: center; justify-content: center; z-index: 999;
+}
+.overlay.open { display: flex; }
+
+.modal {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 28px;
+  width: 560px; max-width: 95vw; max-height: 90vh; overflow-y: auto;
+  animation: modalIn .2s ease-out;
+}
+@keyframes modalIn {
+  from { opacity:0; transform:translateY(16px) scale(.97); }
+  to   { opacity:1; transform:translateY(0) scale(1); }
+}
+
+.modal-title { font-size: 17px; font-weight: 700; margin-bottom: 20px; }
+
+.form-group { margin-bottom: 16px; }
+.form-label {
+  display: block; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .5px;
+  color: var(--text3); margin-bottom: 6px;
+}
+.form-input, .form-textarea, .form-select {
+  width: 100%; padding: 10px 12px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text);
+  font-family: var(--font); font-size: 13px; outline: none;
+  transition: border-color .2s;
+}
+.form-textarea { resize: vertical; min-height: 100px; line-height: 1.5; }
+.form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--accent); }
+.form-select option { background: var(--surface2); }
+
+.modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+
+/* ── EMPTY STATE ── */
+.empty {
+  text-align: center; padding: 60px 20px;
+  color: var(--text3); font-size: 14px;
+}
+.empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+/* ── TOAST ── */
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 20px;
+  font-size: 13px; font-weight: 600;
+  pointer-events: none; opacity: 0; transition: opacity .3s;
+  z-index: 9999; white-space: nowrap;
+}
+#toast.show { opacity: 1; }
+#toast.ok  { border-color: var(--green); color: var(--green); }
+#toast.err { border-color: var(--red);   color: var(--red); }
+
+/* ── LOADING ── */
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin .7s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-title">⚙️ RAG Admin</div>
+      <div class="brand-sub">Knowledge Base Manager</div>
+    </div>
+    <div class="nav-item active" onclick="showPage('documents')">📄 Dokumen</div>
+    <div class="nav-item" onclick="showPage('add')">➕ Tambah Data</div>
+    <div class="nav-item" onclick="showPage('scrape')">🌐 Scrape URL</div>
+  </aside>
+
+  <!-- CONTENT -->
+  <main class="content">
+
+    <!-- STATS -->
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-val" id="statTotal">–</div>
+        <div class="stat-label">Total Chunks</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="statEmbedded">–</div>
+        <div class="stat-label">Sudah Di-embed</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="statSources">–</div>
+        <div class="stat-label">Sumber Data</div>
+      </div>
+    </div>
+
+    <!-- PAGE: DOCUMENTS -->
+    <div id="page-documents">
+      <div class="toolbar">
+        <div class="toolbar-title">Semua Chunks</div>
+        <input class="search-box" id="searchInput" placeholder="🔍 Cari konten..." oninput="handleSearch()" />
+        <button class="btn btn-ghost" onclick="loadDocuments()">🔄 Refresh</button>
+        <button class="btn btn-danger" id="bulkDeleteBtn" style="display:none" onclick="bulkDelete()">🗑 Hapus Terpilih</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><input type="checkbox" id="checkAll" onchange="toggleAll(this)" /></th>
+              <th>#</th>
+              <th>Konten</th>
+              <th>Sumber</th>
+              <th>Embedding</th>
+              <th>Dibuat</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="docTableBody">
+            <tr><td colspan="7"><div class="empty"><div class="spinner"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination" id="pagination"></div>
+    </div>
+
+    <!-- PAGE: ADD -->
+    <div id="page-add" style="display:none">
+      <div class="toolbar">
+        <div class="toolbar-title">Tambah Data Manual</div>
+      </div>
+      <div class="table-wrap" style="padding: 24px;">
+        <div class="form-group">
+          <label class="form-label">Konten / Teks</label>
+          <textarea class="form-textarea" id="addContent" rows="6" placeholder="Masukkan teks dokumen atau knowledge yang ingin disimpan..."></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Sumber (opsional)</label>
+          <input class="form-input" id="addSource" placeholder="Contoh: Google Sheets, manual, ubl.ac.id" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Metadata (JSON, opsional)</label>
+          <input class="form-input" id="addMeta" placeholder='{"kategori": "beasiswa", "halaman": 1}' />
+        </div>
+        <button class="btn btn-primary" id="addBtn" onclick="addDocument()">💾 Simpan Chunk</button>
+      </div>
+    </div>
+
+    <!-- PAGE: SCRAPE -->
+    <div id="page-scrape" style="display:none">
+      <div class="toolbar">
+        <div class="toolbar-title">Scrape URL</div>
+      </div>
+      <div class="table-wrap" style="padding: 24px;">
+        <div class="form-group">
+          <label class="form-label">URL yang ingin di-scrape</label>
+          <input class="form-input" id="scrapeUrl" placeholder="https://spmb.ubl.ac.id/beasiswa" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Chunk Size (karakter)</label>
+          <input class="form-input" id="chunkSize" type="number" value="500" min="100" max="2000" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Chunk Overlap (karakter)</label>
+          <input class="form-input" id="chunkOverlap" type="number" value="50" min="0" max="500" />
+        </div>
+        <button class="btn btn-primary" id="scrapeBtn" onclick="scrapeUrl()">🌐 Scrape & Simpan</button>
+        <div id="scrapeStatus" style="margin-top:16px; font-size:13px; color:var(--text3);"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- MODAL EDIT -->
+<div class="overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-title">Edit Chunk</div>
+    <input type="hidden" id="editId" />
+    <div class="form-group">
+      <label class="form-label">Konten</label>
+      <textarea class="form-textarea" id="editContent" rows="6"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Sumber</label>
+      <input class="form-input" id="editSource" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Metadata (JSON)</label>
+      <input class="form-input" id="editMeta" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="saveEdit()">💾 Simpan</button>
+      <button class="btn btn-ghost" onclick="closeModal('editModal')">Batal</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL LIHAT -->
+<div class="overlay" id="viewModal">
+  <div class="modal">
+    <div class="modal-title">Detail Chunk</div>
+    <div class="form-group">
+      <label class="form-label">ID</label>
+      <input class="form-input" id="viewId" readonly />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Konten</label>
+      <textarea class="form-textarea" id="viewContent" rows="8" readonly></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Sumber</label>
+      <input class="form-input" id="viewSource" readonly />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Metadata</label>
+      <input class="form-input" id="viewMeta" readonly />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Dibuat</label>
+      <input class="form-input" id="viewCreated" readonly />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('viewModal')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = 'http://localhost:3001/api';  // ← ganti sesuai backend Anda
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let state = {
+  docs: [], total: 0, page: 1, limit: 15,
+  search: '', selected: new Set(),
+};
+
+// ── API HELPER ─────────────────────────────────────────────────────────────
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// ── NAVIGATION ─────────────────────────────────────────────────────────────
+function showPage(name) {
+  ['documents','add','scrape'].forEach(p => {
+    document.getElementById('page-' + p).style.display = p === name ? '' : 'none';
+  });
+  document.querySelectorAll('.nav-item').forEach((el, i) => {
+    el.classList.toggle('active', ['documents','add','scrape'][i] === name);
+  });
+  if (name === 'documents') loadDocuments();
+}
+
+// ── LOAD DOCUMENTS ─────────────────────────────────────────────────────────
+async function loadDocuments() {
+  document.getElementById('docTableBody').innerHTML =
+    '<tr><td colspan="7"><div class="empty"><div class="spinner"></div></div></td></tr>';
+
+  try {
+    const params = new URLSearchParams({
+      page: state.page, limit: state.limit,
+      search: state.search,
+    });
+    const data = await api('/documents?' + params);
+    state.docs  = data.rows || [];
+    state.total = data.total || 0;
+    renderTable();
+    renderPagination();
+    loadStats();
+  } catch(e) {
+    toast('Gagal load: ' + e.message, 'err');
+    document.getElementById('docTableBody').innerHTML =
+      `<tr><td colspan="7"><div class="empty"><div class="empty-icon">⚠️</div>${e.message}</div></td></tr>`;
+  }
+}
+
+async function loadStats() {
+  try {
+    const s = await api('/documents/stats');
+    document.getElementById('statTotal').textContent    = s.total || 0;
+    document.getElementById('statEmbedded').textContent = s.embedded || 0;
+    document.getElementById('statSources').textContent  = s.sources || 0;
+  } catch { /* ignore */ }
+}
+
+// ── RENDER TABLE ───────────────────────────────────────────────────────────
+function renderTable() {
+  const tbody = document.getElementById('docTableBody');
+  if (!state.docs.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-icon">📭</div>Belum ada data</div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.docs.map((d, i) => {
+    const num     = (state.page - 1) * state.limit + i + 1;
+    const date    = new Date(d.created_at).toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'2-digit' });
+    const hasEmb  = d.has_embedding;
+    const meta    = d.metadata ? JSON.stringify(d.metadata) : '-';
+    const source  = d.metadata?.source || '-';
+    return `
+      <tr>
+        <td><input type="checkbox" class="row-check" data-id="${d.id}" onchange="toggleSelect(${d.id})" ${state.selected.has(d.id)?'checked':''}></td>
+        <td class="td-meta">${num}</td>
+        <td><div class="td-content">${escHtml(d.content)}</div></td>
+        <td><span class="td-source">${escHtml(source)}</span></td>
+        <td><span class="badge ${hasEmb?'badge-green':'badge-amber'}">${hasEmb?'✓ Ada':'✗ Belum'}</span></td>
+        <td class="td-meta">${date}</td>
+        <td>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-ghost" style="padding:5px 10px;font-size:12px" onclick="viewDoc(${d.id})">👁</button>
+            <button class="btn btn-ghost" style="padding:5px 10px;font-size:12px" onclick="editDoc(${d.id})">✏️</button>
+            <button class="btn btn-danger" style="padding:5px 10px;font-size:12px" onclick="deleteDoc(${d.id})">🗑</button>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+// ── PAGINATION ─────────────────────────────────────────────────────────────
+function renderPagination() {
+  const totalPages = Math.ceil(state.total / state.limit);
+  const pg = document.getElementById('pagination');
+  if (totalPages <= 1) { pg.innerHTML = ''; return; }
+
+  let html = `<span class="page-info">${state.total} total</span>`;
+  html += `<button class="page-btn" onclick="goPage(${state.page-1})" ${state.page<=1?'disabled':''}>‹</button>`;
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || Math.abs(i - state.page) <= 1) {
+      html += `<button class="page-btn ${i===state.page?'active':''}" onclick="goPage(${i})">${i}</button>`;
+    } else if (Math.abs(i - state.page) === 2) {
+      html += `<span style="color:var(--text3)">…</span>`;
+    }
+  }
+  html += `<button class="page-btn" onclick="goPage(${state.page+1})" ${state.page>=totalPages?'disabled':''}>›</button>`;
+  pg.innerHTML = html;
+}
+
+function goPage(p) {
+  state.page = p;
+  loadDocuments();
+}
+
+// ── SEARCH ─────────────────────────────────────────────────────────────────
+let searchTimer;
+function handleSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.search = document.getElementById('searchInput').value.trim();
+    state.page = 1;
+    loadDocuments();
+  }, 400);
+}
+
+// ── SELECT ─────────────────────────────────────────────────────────────────
+function toggleSelect(id) {
+  state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
+  document.getElementById('bulkDeleteBtn').style.display = state.selected.size ? '' : 'none';
+}
+
+function toggleAll(cb) {
+  state.docs.forEach(d => {
+    cb.checked ? state.selected.add(d.id) : state.selected.delete(d.id);
+  });
+  document.querySelectorAll('.row-check').forEach(c => c.checked = cb.checked);
+  document.getElementById('bulkDeleteBtn').style.display = state.selected.size ? '' : 'none';
+}
+
+// ── VIEW ───────────────────────────────────────────────────────────────────
+function viewDoc(id) {
+  const d = state.docs.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById('viewId').value      = d.id;
+  document.getElementById('viewContent').value = d.content;
+  document.getElementById('viewSource').value  = d.metadata?.source || '-';
+  document.getElementById('viewMeta').value    = JSON.stringify(d.metadata || {});
+  document.getElementById('viewCreated').value = new Date(d.created_at).toLocaleString('id-ID');
+  document.getElementById('viewModal').classList.add('open');
+}
+
+// ── EDIT ───────────────────────────────────────────────────────────────────
+function editDoc(id) {
+  const d = state.docs.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById('editId').value      = d.id;
+  document.getElementById('editContent').value = d.content;
+  document.getElementById('editSource').value  = d.metadata?.source || '';
+  document.getElementById('editMeta').value    = JSON.stringify(d.metadata || {});
+  document.getElementById('editModal').classList.add('open');
+}
+
+async function saveEdit() {
+  const id      = document.getElementById('editId').value;
+  const content = document.getElementById('editContent').value.trim();
+  const source  = document.getElementById('editSource').value.trim();
+  let   meta    = {};
+
+  try { meta = JSON.parse(document.getElementById('editMeta').value || '{}'); } catch { meta = {}; }
+  if (source) meta.source = source;
+
+  if (!content) return toast('Konten tidak boleh kosong', 'err');
+
+  try {
+    await api(`/documents/${id}`, { method: 'PATCH', body: { content, metadata: meta } });
+    closeModal('editModal');
+    toast('Chunk berhasil diupdate ✓', 'ok');
+    loadDocuments();
+  } catch(e) {
+    toast('Gagal update: ' + e.message, 'err');
+  }
+}
+
+// ── DELETE ─────────────────────────────────────────────────────────────────
+async function deleteDoc(id) {
+  if (!confirm('Hapus chunk ini?')) return;
+  try {
+    await api(`/documents/${id}`, { method: 'DELETE' });
+    toast('Chunk dihapus ✓', 'ok');
+    loadDocuments();
+  } catch(e) {
+    toast('Gagal hapus: ' + e.message, 'err');
+  }
+}
+
+async function bulkDelete() {
+  if (!state.selected.size) return;
+  if (!confirm(`Hapus ${state.selected.size} chunk terpilih?`)) return;
+  try {
+    await api('/documents/bulk-delete', {
+      method: 'POST',
+      body: { ids: [...state.selected] },
+    });
+    state.selected.clear();
+    document.getElementById('bulkDeleteBtn').style.display = 'none';
+    toast('Bulk delete berhasil ✓', 'ok');
+    loadDocuments();
+  } catch(e) {
+    toast('Gagal: ' + e.message, 'err');
+  }
+}
+
+// ── ADD MANUAL ─────────────────────────────────────────────────────────────
+async function addDocument() {
+  const content = document.getElementById('addContent').value.trim();
+  const source  = document.getElementById('addSource').value.trim();
+  let   meta    = {};
+
+  try { meta = JSON.parse(document.getElementById('addMeta').value || '{}'); } catch { meta = {}; }
+  if (source) meta.source = source;
+
+  if (!content) return toast('Konten tidak boleh kosong', 'err');
+
+  const btn = document.getElementById('addBtn');
+  btn.disabled = true; btn.textContent = 'Menyimpan...';
+
+  try {
+    await api('/documents', { method: 'POST', body: { content, metadata: meta } });
+    document.getElementById('addContent').value = '';
+    document.getElementById('addSource').value  = '';
+    document.getElementById('addMeta').value    = '';
+    toast('Chunk berhasil disimpan ✓', 'ok');
+  } catch(e) {
+    toast('Gagal simpan: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Simpan Chunk';
+  }
+}
+
+// ── SCRAPE URL ─────────────────────────────────────────────────────────────
+async function scrapeUrl() {
+  const url    = document.getElementById('scrapeUrl').value.trim();
+  const size   = parseInt(document.getElementById('chunkSize').value) || 500;
+  const overlap= parseInt(document.getElementById('chunkOverlap').value) || 50;
+
+  if (!url) return toast('URL tidak boleh kosong', 'err');
+
+  const btn    = document.getElementById('scrapeBtn');
+  const status = document.getElementById('scrapeStatus');
+  btn.disabled = true; btn.textContent = 'Scraping...';
+  status.textContent = '⏳ Sedang scrape URL...';
+
+  try {
+    const data = await api('/documents/scrape', {
+      method: 'POST',
+      body: { url, chunkSize: size, chunkOverlap: overlap },
+    });
+    status.textContent = `✅ Berhasil: ${data.count} chunks disimpan dari ${url}`;
+    toast(`${data.count} chunks berhasil disimpan ✓`, 'ok');
+  } catch(e) {
+    status.textContent = '❌ Gagal: ' + e.message;
+    toast('Gagal scrape: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = '🌐 Scrape & Simpan';
+  }
+}
+
+// ── MODAL ──────────────────────────────────────────────────────────────────
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+document.querySelectorAll('.overlay').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+});
+
+// ── TOAST ──────────────────────────────────────────────────────────────────
+let _tt;
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = 'show ' + type;
+  clearTimeout(_tt);
+  _tt = setTimeout(() => el.className = '', 3000);
+}
+
+// ── UTILS ──────────────────────────────────────────────────────────────────
+function escHtml(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── INIT ───────────────────────────────────────────────────────────────────
+loadDocuments();
+</script>
+</body>
+</html>

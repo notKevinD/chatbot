@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NexusChat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        bg:'#0a0a0f', surface:'#111118', surface2:'#18181f',
+        border:'#2a2a38', border2:'#3a3a50',
+        accent:'#7c6bff', accent2:'#a58bff',
+        tx:'#eaeaff', tx2:'#9090b8', tx3:'#55556e',
+      },
+      fontFamily: { ui: ['Syne','sans-serif'] },
+    }
+  }
+}
+</script>
+<style>
+body { font-family:'Syne',sans-serif; }
+textarea { resize:none; }
+textarea::placeholder, #ratingNote::placeholder { color:#55556e; }
+.session-del { opacity:0; transition:opacity .15s; }
+.session-item:hover .session-del { opacity:1; }
+.star-btn { color:#2a2a38; transition:color .15s,transform .15s; }
+.star-btn:hover,.star-btn.lit { color:#ffb347; transform:scale(1.15); }
+@keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+@keyframes blink  { 0%,60%,100%{opacity:.2;transform:scale(.8)} 30%{opacity:1;transform:scale(1)} }
+.msg-row  { animation:fadeUp .25s ease-out both; }
+.tdot     { width:7px;height:7px;border-radius:50%;background:#a58bff;animation:blink 1.2s ease-in-out infinite; }
+.tdot:nth-child(2){animation-delay:.2s} .tdot:nth-child(3){animation-delay:.4s}
+::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-thumb{background:#2a2a38;border-radius:4px}
+</style>
+</head>
+<body class="bg-bg text-tx h-full overflow-hidden flex">
+<div id="app" class="flex w-full h-full overflow-hidden">
+
+  <!-- Mobile overlay -->
+  <div v-if="sidebarOpen" @click="sidebarOpen=false"
+    class="fixed inset-0 bg-black/50 z-[99] md:hidden"></div>
+
+  <!-- ── SIDEBAR ── -->
+  <aside :class="['w-[272px] flex-shrink-0 flex flex-col bg-surface border-r border-border',
+    'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-[100] max-md:transition-transform max-md:duration-300 max-md:w-[280px]',
+    sidebarOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full']">
+
+    <div class="p-4 border-b border-border">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-9 h-9 rounded-lg bg-accent grid place-items-center text-lg shadow-[0_0_16px_rgba(124,107,255,.4)]">💬</div>
+        <span class="text-lg font-extrabold tracking-tight bg-gradient-to-r from-tx to-accent2 bg-clip-text text-transparent">NexusChat</span>
+      </div>
+      <button @click="createSession"
+        class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface2 border border-border2 text-sm font-semibold hover:bg-accent hover:border-accent hover:text-white transition-all">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Percakapan Baru
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-2">
+      <div class="px-2 pt-1 pb-1 text-[10px] font-bold tracking-[1.5px] uppercase text-tx3">Riwayat</div>
+      <div v-for="s in sessions" :key="s.sessionId"
+        @click="openSession(s.sessionId)"
+        :class="['session-item flex items-start gap-2 px-3 py-2.5 rounded-xl cursor-pointer mb-0.5 border transition-all',
+          s.sessionId===currentSessionId
+            ? 'bg-surface2 border-accent shadow-[0_0_0_1px_rgba(124,107,255,.25)]'
+            : 'border-transparent hover:bg-surface2 hover:border-border']">
+        <div :class="['w-6 h-6 rounded-md grid place-items-center text-xs flex-shrink-0 mt-0.5',
+          s.sessionId===currentSessionId ? 'bg-accent' : 'bg-border']">
+          {{ s.sessionId===currentSessionId ? '🟣' : '💬' }}
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="text-[13px] font-semibold truncate">{{ s.title }}</div>
+          <div class="text-[11px] text-tx3 font-mono mt-0.5">{{ formatDate(s.updated_at||s.created_at) }}</div>
+          <div v-if="s.rating?.sentiment==='like'"    class="text-[11px] text-green-400 mt-0.5">👍 Like</div>
+          <div v-if="s.rating?.sentiment==='dislike'" class="text-[11px] text-red-400  mt-0.5">👎 Dislike</div>
+          <div v-if="s.rating?.score" class="text-[11px] text-amber-400 mt-0.5">{{ '★'.repeat(s.rating.score) }}</div>
+        </div>
+        <button @click.stop="deleteSession(s.sessionId)"
+          class="session-del text-tx3 hover:text-red-400 text-sm p-0.5 rounded bg-transparent border-none cursor-pointer">✕</button>
+      </div>
+    </div>
+
+    <div class="px-4 py-2.5 border-t border-border flex items-center gap-2 text-[11px] font-mono text-tx3">
+      <div :class="['w-2 h-2 rounded-full transition-colors', dbStatus==='ok'
+        ? 'bg-green-400 shadow-[0_0_6px_#39e07a]' : 'bg-red-400']"></div>
+      <span>{{ dbStatusText }}</span>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <main class="flex-1 flex flex-col min-w-0">
+
+    <div class="flex items-center gap-3 px-6 py-4 border-b border-border bg-surface">
+      <button @click="sidebarOpen=true"
+        class="md:hidden w-9 h-9 rounded-lg bg-surface2 border border-border text-tx2 grid place-items-center text-lg hover:bg-border2 transition-all">☰</button>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm font-bold truncate">{{ currentTitle }}</div>
+        <div class="text-[11px] text-tx3 font-mono mt-0.5">{{ currentSub }}</div>
+      </div>
+      <button v-if="currentSessionId" @click="openRatingModal"
+        class="w-9 h-9 rounded-lg bg-surface2 border border-border text-tx2 grid place-items-center text-sm hover:bg-accent hover:border-accent hover:text-white transition-all">⭐</button>
+      <button v-if="currentSessionId" @click="deleteSession(currentSessionId)"
+        class="w-9 h-9 rounded-lg bg-surface2 border border-border text-tx2 grid place-items-center text-sm hover:bg-red-500 hover:border-red-500 hover:text-white transition-all">🗑</button>
+    </div>
+
+    <!-- Messages -->
+    <div ref="messagesEl" class="flex-1 overflow-y-auto px-6 py-7 flex flex-col gap-5">
+      <div v-if="!messages.length" class="flex-1 flex flex-col items-center justify-center text-center gap-4 opacity-50">
+        <div class="text-5xl">🤖</div>
+        <div class="text-2xl font-extrabold tracking-tight">Halo! Ada yang bisa dibantu?</div>
+        <div class="text-sm text-tx2 max-w-xs leading-relaxed">Mulai percakapan baru atau pilih riwayat di panel kiri.</div>
+      </div>
+
+      <div v-for="m in messages" :key="m.id||m.createdAt"
+        :class="['msg-row flex gap-3 max-w-3xl', m.role==='user' ? 'self-end flex-row-reverse' : '']">
+        <div :class="['w-8 h-8 rounded-full grid place-items-center text-base flex-shrink-0 mt-1',
+          m.role==='user' ? 'bg-accent' : 'bg-surface2 border border-border2']">
+          {{ m.role==='user' ? '🧑' : '🤖' }}
+        </div>
+        <div :class="['flex flex-col gap-1', m.role==='user' ? 'items-end' : '']">
+          <div :class="['px-4 py-3 rounded-2xl text-sm leading-relaxed break-words max-w-lg',
+            m.role==='user'
+              ? 'bg-gradient-to-br from-accent to-[#5b4de0] text-white rounded-br-sm'
+              : 'bg-surface2 border border-border2 text-tx rounded-bl-sm']"
+            v-html="escHtml(m.content)"></div>
+          <div class="text-[10px] text-tx3 font-mono px-1">{{ formatTime(m.createdAt||m.created_at) }}</div>
+        </div>
+      </div>
+
+      <!-- Typing indicator -->
+      <div v-if="loading" class="flex gap-3 max-w-3xl">
+        <div class="w-8 h-8 rounded-full bg-surface2 border border-border2 grid place-items-center">🤖</div>
+        <div class="px-4 py-3.5 bg-surface2 border border-border2 rounded-2xl rounded-bl-sm flex gap-1.5 items-center">
+          <div class="tdot"></div><div class="tdot"></div><div class="tdot"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="px-6 pb-5 pt-4 border-t border-border bg-surface">
+      <div class="flex items-end gap-2.5 bg-surface2 border border-border2 rounded-xl px-3 py-2.5 focus-within:border-accent focus-within:shadow-[0_0_0_3px_rgba(124,107,255,.2)] transition-all">
+        <textarea v-model="inputText" ref="inputEl" rows="1" placeholder="Ketik pesan…"
+          @keydown.enter.exact.prevent="sendMessage"
+          @input="autoResize"
+          class="flex-1 bg-transparent border-none outline-none text-tx text-sm leading-relaxed max-h-36 font-ui"></textarea>
+        <button @click="sendMessage" :disabled="loading || !inputText.trim()"
+          class="w-9 h-9 rounded-lg bg-accent text-white grid place-items-center text-base flex-shrink-0 hover:bg-accent2 hover:scale-105 disabled:opacity-40 disabled:scale-100 transition-all">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+      <div class="text-center text-[11px] text-tx3 font-mono mt-2">Enter kirim · Shift+Enter baris baru</div>
+    </div>
+  </main>
+
+  <!-- ── RATING MODAL ── -->
+  <div v-if="ratingModal" @click.self="ratingModal=false"
+    class="fixed inset-0 bg-bg/80 backdrop-blur-sm z-[999] flex items-center justify-center">
+    <div class="bg-surface border border-border2 rounded-2xl p-7 w-[420px] max-w-[94vw] shadow-2xl">
+      <div class="text-lg font-extrabold mb-1 tracking-tight">Bagaimana percakapan ini?</div>
+      <div class="text-[11px] text-tx3 font-mono mb-5">session: {{ currentSessionId }}</div>
+
+      <div class="flex gap-2.5 mb-4">
+        <button v-for="opt in [{val:'like',emoji:'👍',label:'Sangat membantu'},{val:'dislike',emoji:'👎',label:'Kurang memuaskan'}]"
+          :key="opt.val" @click="toggleSentiment(opt.val)"
+          :class="['flex-1 flex flex-col items-center gap-1.5 py-3.5 rounded-xl border-2 text-sm font-semibold cursor-pointer transition-all',
+            ratingDraft.sentiment===opt.val
+              ? opt.val==='like' ? 'bg-green-400/10 border-green-400 text-green-400' : 'bg-red-400/10 border-red-400 text-red-400'
+              : 'bg-surface2 border-border2 text-tx2 hover:border-border']">
+          <span class="text-2xl">{{ opt.emoji }}</span>{{ opt.label }}
+        </button>
+      </div>
+
+      <div class="text-[11px] font-bold uppercase tracking-wide text-tx3 mb-2">Nilai 1–5</div>
+      <div class="flex gap-2 mb-4">
+        <button v-for="n in 5" :key="n" @click="toggleScore(n)"
+          :class="['star-btn text-2xl bg-transparent border-none cursor-pointer p-0.5', n<=ratingDraft.score ? 'lit' : '']">★</button>
+      </div>
+
+      <div class="text-[11px] font-bold uppercase tracking-wide text-tx3 mb-1.5">Catatan (opsional)</div>
+      <textarea v-model="ratingDraft.note" placeholder="Tulis masukan Anda…" rows="3"
+        class="w-full bg-surface2 border border-border2 rounded-lg px-3 py-2.5 text-tx text-sm outline-none focus:border-accent transition-colors min-h-[72px]"></textarea>
+
+      <div class="flex gap-2.5 mt-5">
+        <button @click="ratingModal=false" class="flex-1 py-2.5 bg-surface2 border border-border2 rounded-xl text-tx2 text-sm font-semibold hover:bg-border transition-all">Batal</button>
+        <button @click="saveRating" class="flex-[2] py-2.5 bg-accent text-white rounded-xl text-sm font-bold hover:bg-accent2 disabled:opacity-50 transition-all">Simpan Rating</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <transition enter-from-class="opacity-0 translate-y-2" enter-active-class="transition duration-300" leave-to-class="opacity-0 translate-y-2" leave-active-class="transition duration-300">
+    <div v-if="toastMsg" :class="['fixed bottom-6 left-1/2 -translate-x-1/2 bg-surface2 border rounded-xl px-5 py-2.5 text-sm font-semibold z-[9999] whitespace-nowrap',
+      toastType==='ok' ? 'border-green-400 text-green-400' : 'border-red-400 text-red-400']">
+      {{ toastMsg }}
+    </div>
+  </transition>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>
