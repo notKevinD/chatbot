@@ -1,0 +1,19 @@
+{
+  "name": "nexuschat-api-chat",
+  "version": "1.0.0",
+  "description": "Chat API - Sessions, Messages, Chat Interface",
+  "main": "chat-api.js",
+  "scripts": {
+    "start": "node chat-api.js",
+    "dev": "nodemon chat-api.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "pg": "^8.11.3",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}

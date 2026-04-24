@@ -393,7 +393,7 @@ tr:hover td { background: var(--surface2); }
 <div id="toast"></div>
 
 <script>
-const API = 'http://localhost:3001/api';  // ← ganti sesuai backend Anda
+const API = window.location.hostname === 'localhost' ? 'http://localhost:3002/api' : '/api';
 
 // ── STATE ──────────────────────────────────────────────────────────────────
 let state = {
@@ -473,7 +473,7 @@ function renderTable() {
       <tr>
         <td><input type="checkbox" class="row-check" data-id="${d.id}" onchange="toggleSelect(${d.id})" ${state.selected.has(d.id)?'checked':''}></td>
         <td class="td-meta">${num}</td>
-        <td><div class="td-content">${escHtml(d.content)}</div></td>
+        <td><div class="td-content">${escHtml(d.text)}</div></td>
         <td><span class="td-source">${escHtml(source)}</span></td>
         <td><span class="badge ${hasEmb?'badge-green':'badge-amber'}">${hasEmb?'✓ Ada':'✗ Belum'}</span></td>
         <td class="td-meta">${date}</td>
@@ -542,7 +542,7 @@ function viewDoc(id) {
   const d = state.docs.find(x => x.id === id);
   if (!d) return;
   document.getElementById('viewId').value      = d.id;
-  document.getElementById('viewContent').value = d.content;
+  document.getElementById('viewContent').value = d.text;
   document.getElementById('viewSource').value  = d.metadata?.source || '-';
   document.getElementById('viewMeta').value    = JSON.stringify(d.metadata || {});
   document.getElementById('viewCreated').value = new Date(d.created_at).toLocaleString('id-ID');
@@ -554,7 +554,7 @@ function editDoc(id) {
   const d = state.docs.find(x => x.id === id);
   if (!d) return;
   document.getElementById('editId').value      = d.id;
-  document.getElementById('editContent').value = d.content;
+  document.getElementById('editContent').value = d.text;
   document.getElementById('editSource').value  = d.metadata?.source || '';
   document.getElementById('editMeta').value    = JSON.stringify(d.metadata || {});
   document.getElementById('editModal').classList.add('open');
@@ -572,7 +572,7 @@ async function saveEdit() {
   if (!content) return toast('Konten tidak boleh kosong', 'err');
 
   try {
-    await api(`/documents/${id}`, { method: 'PATCH', body: { content, metadata: meta } });
+    await api(`/documents/${id}`, { method: 'PATCH', body: { text:content, metadata: meta } });
     closeModal('editModal');
     toast('Chunk berhasil diupdate ✓', 'ok');
     loadDocuments();
@@ -625,7 +625,7 @@ async function addDocument() {
   btn.disabled = true; btn.textContent = 'Menyimpan...';
 
   try {
-    await api('/documents', { method: 'POST', body: { content, metadata: meta } });
+    await api('/documents', { method: 'POST', body: { text: content, metadata: meta } });
     document.getElementById('addContent').value = '';
     document.getElementById('addSource').value  = '';
     document.getElementById('addMeta').value    = '';
@@ -687,8 +687,23 @@ function escHtml(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
+// ── PASSWORD PROTECTION ──────────────────────────────────────────────────────
+const ADMIN_PASSWORD = 'ubl2024admin'; // ← ganti password ini!
+const SESSION_KEY    = 'admin_auth';
+
+function checkAuth() {
+  if (sessionStorage.getItem(SESSION_KEY) === 'ok') return true;
+  const input = prompt('Masukkan password admin:');
+  if (input === ADMIN_PASSWORD) {
+    sessionStorage.setItem(SESSION_KEY, 'ok');
+    return true;
+  }
+  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0f1117;color:#ff5f6d;font-size:18px;font-family:sans-serif">❌ Akses Ditolak. Refresh untuk coba lagi.</div>';
+  return false;
+}
+
 // ── INIT ───────────────────────────────────────────────────────────────────
-loadDocuments();
+if (checkAuth()) loadDocuments();
 </script>
 </body>
 </html>

@@ -276,31 +276,48 @@ app.get('/api/documents', async (req, res) => {
     const offset = (page - 1) * limit;
     const search = req.query.search || '';
 
-    const where  = search ? `WHERE content ILIKE $3` : '';
-    const params = search ? [limit, offset, `%${search}%`] : [limit, offset];
+    let rowsQuery, params;
 
-    const { rows } = await pool.query(
-      `SELECT id, content, metadata, (embedding IS NOT NULL) AS has_embedding, created_at
-       FROM documents ${where}
-       ORDER BY created_at DESC
-       LIMIT $1 OFFSET $2`,
-      params
-    );
+    if (search) {
+      rowsQuery = `
+        SELECT id, text, metadata, (embedding IS NOT NULL) AS has_embedding, created_at
+        FROM documents
+        WHERE text ILIKE $1
+        ORDER BY created_at DESC
+        LIMIT $2 OFFSET $3
+      `;
+      params = [`%${search}%`, limit, offset];
+    } else {
+      rowsQuery = `
+        SELECT id, text, metadata, (embedding IS NOT NULL) AS has_embedding, created_at
+        FROM documents
+        ORDER BY created_at DESC
+        LIMIT $1 OFFSET $2
+      `;
+      params = [limit, offset];
+    }
+
+    const { rows } = await pool.query(rowsQuery, params);
 
     const countRes = await pool.query(
-      `SELECT COUNT(*)::int AS total FROM documents ${where}`,
+      search
+        ? `SELECT COUNT(*)::int AS total FROM documents WHERE text ILIKE $1`
+        : `SELECT COUNT(*)::int AS total FROM documents`,
       search ? [`%${search}%`] : []
     );
 
     res.json({ rows, total: countRes.rows[0].total, page, limit });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // GET /api/documents/:id
 app.get('/api/documents/:id', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, content, metadata, (embedding IS NOT NULL) AS has_embedding, created_at
+      `SELECT id, text, metadata, (embedding IS NOT NULL) AS has_embedding, created_at
        FROM documents WHERE id = $1`,
       [req.params.id]
     );
@@ -312,12 +329,12 @@ app.get('/api/documents/:id', async (req, res) => {
 // POST /api/documents — tambah chunk baru
 app.post('/api/documents', async (req, res) => {
   try {
-    const { content, metadata } = req.body;
-    if (!content) return res.status(400).json({ error: 'content wajib diisi' });
+    const { text, metadata } = req.body;
+    if (!text) return res.status(400).json({ error: 'text wajib diisi' });
 
     const { rows } = await pool.query(
-      `INSERT INTO documents (content, metadata) VALUES ($1, $2) RETURNING id, content, metadata, created_at`,
-      [content, JSON.stringify(metadata || {})]
+      `INSERT INTO documents (text, metadata) VALUES ($1, $2) RETURNING id, text, metadata, created_at`,
+      [text, JSON.stringify(metadata || {})]
     );
     res.status(201).json(rows[0]);
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -326,14 +343,14 @@ app.post('/api/documents', async (req, res) => {
 // PATCH /api/documents/:id — update chunk
 app.patch('/api/documents/:id', async (req, res) => {
   try {
-    const { content, metadata } = req.body;
-    if (!content) return res.status(400).json({ error: 'content wajib diisi' });
+    const { text, metadata } = req.body;
+    if (!text) return res.status(400).json({ error: 'text wajib diisi' });
 
     // Reset embedding karena konten berubah
     const { rows } = await pool.query(
-      `UPDATE documents SET content = $1, metadata = $2, embedding = NULL
-       WHERE id = $3 RETURNING id, content, metadata, created_at`,
-      [content, JSON.stringify(metadata || {}), req.params.id]
+      `UPDATE documents SET text = $1, metadata = $2, embedding = NULL
+       WHERE id = $3 RETURNING id, text, metadata, created_at`,
+      [text, JSON.stringify(metadata || {}), req.params.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Dokumen tidak ditemukan' });
     res.json(rows[0]);
@@ -405,7 +422,7 @@ app.post('/api/documents/scrape', async (req, res) => {
     for (const chunk of chunks) {
       if (chunk.trim().length < 30) continue; // skip chunk terlalu pendek
       await pool.query(
-        `INSERT INTO documents (content, metadata) VALUES ($1, $2)`,
+        `INSERT INTO documents (text, metadata) VALUES ($1, $2)`,
         [chunk.trim(), JSON.stringify({ source: url, scraped_at: new Date().toISOString() })]
       );
       count++;
